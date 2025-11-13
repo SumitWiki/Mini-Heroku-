@@ -1,0 +1,71 @@
+services:
+  nginx-proxy:
+    image: jwilder/nginx-proxy:latest
+    container_name: nginx-proxy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - ./nginx/certs:/etc/nginx/certs:rw
+      - ./nginx/vhost.d:/etc/nginx/vhost.d:rw
+      - ./nginx/html:/usr/share/nginx/html:ro
+    networks:
+      - proxy-tier
+
+  letsencrypt:
+    image: jrcs/letsencrypt-nginx-proxy-companion
+    container_name: nginx-letsencrypt
+    environment:
+      - NGINX_PROXY_CONTAINER=nginx-proxy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./nginx/certs:/etc/nginx/certs:rw
+      - ./nginx/vhost.d:/etc/nginx/vhost.d:rw
+      - ./nginx/html:/usr/share/nginx/html:ro
+    depends_on:
+      - nginx-proxy
+    networks:
+      - proxy-tier
+
+  webui:
+    build: ./server
+    container_name: miniheroku-webui
+    environment:
+      - FLASK_ENV=production
+      - VIRTUAL_HOST=miniheroku.local
+      - ALERT_EMAIL=${ALERT_EMAIL:-}
+      - SMTP_SERVER=${SMTP_SERVER:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - WEBUI_SECRET=${WEBUI_SECRET:-}
+    ports:
+      - "5000:5000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./apps:/srv/apps
+      - /srv/miniheroku/metadata:/srv/miniheroku/metadata
+    depends_on:
+      - nginx-proxy
+      - letsencrypt
+    networks:
+      - proxy-tier
+    restart: unless-stopped
+
+  sample_app:
+    build: ./sample_app
+    container_name: miniheroku-sample
+    environment:
+      - VIRTUAL_HOST=example.local
+      - VIRTUAL_PORT=8000
+      - LETSENCRYPT_HOST=example.local
+      - LETSENCRYPT_EMAIL=you@example.com
+    networks:
+      - proxy-tier
+    restart: unless-stopped
+
+networks:
+  proxy-tier:
+    driver: bridge

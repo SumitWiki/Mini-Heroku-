@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Mini Heroku - Cloud Platform</title>
+    <link rel="stylesheet" href="/static/style.css?v=15.2">
+  </head>
+  <body>
+    
+    <div class="container">
+      <!-- Header -->
+      <header>
+        <div class="header-content">
+          <div class="logo">
+            <span>☁️</span>
+            <span>Mini Heroku</span>
+          </div>
+          <div class="header-actions">
+            <button class="btn-icon" onclick="openNotifications()" title="Notifications">
+              <span>🔔</span>
+              {% if unread_count > 0 %}
+              <span class="badge-count">{{ unread_count }}</span>
+              {% endif %}
+            </button>
+            <button class="btn-icon" onclick="openSettings()" title="Settings">
+              <span>⚙️</span>
+            </button>
+            <div class="user-profile">
+              <div class="avatar">👤</div>
+            </div>
+          </div>
+        </div>
+      </header>
+      
+      <div class="content">
+        <!-- Status Dashboard -->
+        <div class="dashboard-grid">
+                    <div class="stat-card stat-primary clickable" onclick="dashboard.scrollToApps('all')" title="Click to view all apps">
+            <div class="stat-icon">🚀</div>
+            <div class="stat-content">
+              <div class="stat-label">Active Deployments</div>
+              <div class="stat-value" id="active-count">{{ apps|length if apps else 0 }}</div>
+            </div>
+          </div>
+          <div class="stat-card stat-success clickable" onclick="dashboard.scrollToApps('running')" title="Click to view running apps">
+            <div class="stat-icon">✅</div>
+            <div class="stat-content">
+              <div class="stat-label">Running Apps</div>
+              <div class="stat-value" id="running-count">{{ apps|selectattr('status', 'equalto', 'running')|list|length if apps else 0 }}</div>
+            </div>
+          </div>
+          <div class="stat-card stat-warning">
+            <div class="stat-icon">📊</div>
+            <div class="stat-content">
+              <div class="stat-label">Health Monitor</div>
+              <div class="stat-value" style="display: flex; align-items: center; gap: 0.5rem;">
+                <span class="status-indicator active-pulse"></span>
+                Active
+              </div>
+            </div>
+          </div>
+          <div class="stat-card stat-info clickable" onclick="dashboard.scrollToApps('databases')" title="Click to view database containers">
+            <div class="stat-icon">🗄️</div>
+            <div class="stat-content">
+              <div class="stat-label">Databases</div>
+              <div class="stat-value" id="db-count">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Deploy Section -->
+        <section class="deploy-section">
+          <div class="section-header">
+            <h2>
+              <span class="icon">🚀</span>
+              Deploy New Application
+            </h2>
+            <span class="badge badge-premium">Pro</span>
+          </div>
+          <form method="post" action="/deploy" id="deployForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>
+                  <span class="label-text">Application Name</span>
+                  <span class="label-required">*</span>
+                </label>
+                <input name="name" placeholder="my-awesome-app" required class="input-premium">
+                <small>Lowercase, alphanumeric with dashes</small>
+              </div>
+              
+              <div class="form-group">
+                <label>
+                  <span class="label-text">Domain Name</span>
+                  <span class="label-required">*</span>
+                </label>
+                <input name="domain" placeholder="app.example.com" required class="input-premium">
+                <small>Your custom domain or local development domain</small>
+              </div>
+            </div>
+            
+            <div class="form-group">
+              <label>
+                <span class="label-text">Source</span>
+                <span class="label-required">*</span>
+              </label>
+              <input name="image" placeholder="🐳 nginx:alpine  OR  📦 https://github.com/user/repo.git" required class="input-premium input-large">
+              <small>Docker Hub image or GitHub/GitLab repository URL</small>
+            </div>
+            
+            <div id="gitOptions" style="display: none;">
+              <div class="form-group">
+                <label>
+                  <span class="label-text">Git Branch</span>
+                </label>
+                <input name="branch" placeholder="main" class="input-premium">
+                <small>Default: main</small>
+              </div>
+            </div>
+            
+            <div class="form-group">
+              <label>
+                <span class="label-text">Email Address</span>
+                <span class="label-required">*</span>
+              </label>
+              <input name="email" type="email" placeholder="you@example.com" required class="input-premium">
+              <small>For Let's Encrypt SSL certificates</small>
+            </div>
+            
+            <button type="submit" class="btn-deploy">
+              <span class="btn-icon">🚀</span>
+              <span>Deploy Application</span>
+              <span class="btn-shine"></span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Applications Section -->
+        <section class="apps-section">
+          <div class="section-header">
+            <h2>
+              <span>📦</span>
+              Deployed Applications
+            </h2>
+            <button class="btn-secondary" onclick="location.reload()">
+              <span>🔄</span> Refresh
+            </button>
+          </div>
+          
+          {% if apps %}
+          <div class="filter-tabs">
+            <button class="filter-tab active" onclick="filterApps('all', this)">All</button>
+            <button class="filter-tab" onclick="filterApps('running', this)">Running</button>
+            <button class="filter-tab" onclick="filterApps('stopped', this)">Stopped</button>
+          </div>
+          
+          <div class="search-bar">
+            <input type="text" id="appSearch" placeholder="🔍 Search applications..." autocomplete="off">
+          </div>
+          
+          <div class="apps-grid">
+            {% for a in apps %}
+            <div class="app-card" data-app-name="{{ a.name }}" data-status="{{ a.status }}">
+              <div class="app-card-header">
+                <div class="app-title-section">
+                  <div class="app-icon">
+                    {% if a.buildpack == 'Python' %}🐍{% elif a.buildpack == 'Node.js' %}📗{% elif a.buildpack == 'Go' %}🐹{% elif a.buildpack == 'Ruby' %}💎{% elif a.buildpack == 'PHP' %}🐘{% elif a.buildpack == 'Java' %}☕{% else %}🐳{% endif %}
+                  </div>
+                  <div class="app-info">
+                    <h3>{{ a.name }}</h3>
+                    <span class="app-type">{{ a.buildpack }}</span>
+                  </div>
+                </div>
+                <span class="status-badge {% if a.status == 'running' %}status-running{% else %}status-stopped{% endif %}">
+                  {{ a.status }}
+                </span>
+              </div>
+              
+              <div class="app-card-body">
+                <div class="app-details">
+                  <div class="detail-row">
+                    <span class="detail-label">Container</span>
+                    <span class="detail-value"><code>{{ a.container_id[:12] }}</code></span>
+                  </div>
+                  <div class="detail-row">
+                    <span class="detail-label">Domain</span>
+                    <span class="detail-value">
+                      {% if a.domain %}
+                      <a href="http://{{ a.domain }}" target="_blank">{{ a.domain }}</a>
+                      {% else %}
+                      None
+                      {% endif %}
+                    </span>
+                  </div>
+                </div>
+                
+                <div class="app-actions">
+                  {% if a.status == 'running' %}
+                  <button onclick="postAction('stop','{{a.name}}')" class="action-btn btn-stop">
+                    <span class="icon">⏸️</span>
+                    <span>Stop</span>
+                  </button>
+                  {% else %}
+                  <button onclick="postAction('start','{{a.name}}')" class="action-btn btn-start">
+                    <span class="icon">▶️</span>
+                    <span>Start</span>
+                  </button>
+                  {% endif %}
+                  <button onclick="viewLogs('{{a.name}}')" class="action-btn">
+                    <span class="icon">📋</span>
+                    <span>Logs</span>
+                  </button>
+                  <button onclick="manageConfig('{{a.name}}')" class="action-btn">
+                    <span class="icon">⚙️</span>
+                    <span>Config</span>
+                  </button>
+                  <button onclick="manageAddons('{{a.name}}')" class="action-btn">
+                    <span class="icon">🗄️</span>
+                    <span>Add-ons</span>
+                  </button>
+                  <button onclick="if(confirm('Delete {{a.name}}?')) postAction('remove','{{a.name}}')" class="action-btn btn-delete">
+                    <span class="icon">🗑️</span>
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="empty-state">
+            <div class="icon">📦</div>
+            <h3>No applications deployed</h3>
+            <p>Deploy your first application using the form above</p>
+          </div>
+          {% endif %}
+        </section>
+      </div>
+      
+      <!-- Footer -->
+      <footer>
+        <p>Mini Heroku © 2025 • Cloud Platform</p>
+      </footer>
+    </div>
+
+    <!-- Notifications Modal -->
+    <div id="notificationsModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 10000; backdrop-filter: blur(4px);">
+      <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-card); border-radius: 12px; width: 90%; max-width: 600px; max-height: 80vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+        <div style="padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+          <h2 style="margin: 0; font-size: 1.25rem;">🔔 Notifications</h2>
+          <div>
+            <button onclick="clearAllNotifications()" style="background: var(--danger); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-right: 10px;">Clear All</button>
+            <button onclick="closeNotifications()" style="background: transparent; color: white; border: none; font-size: 1.5rem; cursor: pointer; padding: 0; width: 32px; height: 32px;">×</button>
+          </div>
+        </div>
+        <div id="notificationsList" style="padding: 20px; max-height: 60vh; overflow-y: auto;">
+          <div style="text-align: center; padding: 40px; color: rgba(255,255,255,0.5);">Loading notifications...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 10000; backdrop-filter: blur(4px);">
+      <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-card); border-radius: 12px; width: 90%; max-width: 600px; max-height: 80vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+        <div style="padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+          <h2 style="margin: 0; font-size: 1.25rem;">⚙️ Settings</h2>
+          <button onclick="closeSettings()" style="background: transparent; color: white; border: none; font-size: 1.5rem; cursor: pointer; padding: 0; width: 32px; height: 32px;">×</button>
+        </div>
+        <div id="settingsContent" style="padding: 20px; max-height: 60vh; overflow-y: auto;">
+          <div style="text-align: center; padding: 40px; color: rgba(255,255,255,0.5);">Loading settings...</div>
+        </div>
+        <div style="padding: 20px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: flex-end;">
+          <button onclick="saveSettings()" style="background: var(--primary); color: white; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-weight: 600;">Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Show logs in modal
+      function viewLogs(name) {
+        showNotification(`📋 Loading logs for ${name}...`, 'info');
+        fetch(`/logs/${name}`)
+          .then(r => r.json())
+          .then(data => {
+            if (data.logs) {
+              const modal = document.createElement('div');
+              modal.style.cssText = `
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0,0,0,0.8);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                z-index: 2000;
+                animation: fadeIn 0.3s;
+              `;
+              
+              modal.innerHTML = `
+                <div style="background: #1a202c; color: #e2e8f0; padding: 24px; border-radius: 16px; max-width: 90%; max-height: 80%; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+                  <h3 style="margin: 0 0 16px; color: white;">📋 Logs: ${name}</h3>
+                  <pre style="background: #0d1117; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.6;">${data.logs || 'No logs available'}</pre>
+                  <button onclick="this.closest('div[style*=fixed]').remove()" style="margin-top: 16px; padding: 12px 24px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">Close</button>
+                </div>
+              `;
+              
+              document.body.appendChild(modal);
+              modal.onclick = (e) => { if(e.target === modal) modal.remove(); };
+            }
+          })
+          .catch(err => showNotification(`❌ Error loading logs: ${err.message}`, 'error'));
+      }
+      
+      // Manage config vars
+      function manageConfig(name) {
+        showNotification(`⚙️ Loading config for ${name}...`, 'info');
+        fetch(`/config/${name}`)
+          .then(r => r.json())
+          .then(configVars => {
+            const modal = document.createElement('div');
+            modal.style.cssText = `
+              position: fixed;
+              top: 0;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              background: rgba(0,0,0,0.8);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              z-index: 2000;
+              animation: fadeIn 0.3s;
+            `;
+            
+            let varsHtml = '';
+            for (const [key, value] of Object.entries(configVars)) {
+              varsHtml += `<div style="margin: 8px 0;"><strong>${key}:</strong> ${value}</div>`;
+            }
+            if (Object.keys(configVars).length === 0) {
+              varsHtml = '<p style="color: #a0aec0;">No config vars set</p>';
+            }
+            
+            modal.innerHTML = `
+              <div style="background: white; padding: 24px; border-radius: 16px; max-width: 600px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+                <h3 style="margin: 0 0 16px;">⚙️ Config Vars: ${name}</h3>
+                <div style="margin-bottom: 20px;">${varsHtml}</div>
+                <p style="font-size: 14px; color: #718096; margin-bottom: 16px;">⚠️ Changes require app restart to take effect</p>
+                <button onclick="this.closest('div[style*=fixed]').remove()" style="padding: 12px 24px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">Close</button>
+              </div>
+            `;
+            
+            document.body.appendChild(modal);
+            modal.onclick = (e) => { if(e.target === modal) modal.remove(); };
+          })
+          .catch(err => showNotification(`❌ Error loading config: ${err.message}`, 'error'));
+      }
+      
+      // Manage database add-ons
+      function manageAddons(name) {
+        showNotification(`🗄️ Loading add-ons for ${name}...`, 'info');
+        fetch(`/addons/${name}`)
+          .then(r => r.json())
+          .then(addons => {
+            const modal = document.createElement('div');
+            modal.style.cssText = `
+              position: fixed;
+              top: 0;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              background: rgba(0,0,0,0.8);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              z-index: 2000;
+              animation: fadeIn 0.3s;
+            `;
+            
+            let addonsHtml = '';
+            if (addons.length > 0) {
+              addonsHtml = '<div style="margin-bottom: 20px;">';
+              addons.forEach(addon => {
+                const icon = addon.type === 'postgres' ? '🐘' : addon.type === 'mysql' ? '🐬' : addon.type === 'redis' ? '🔴' : '🍃';
+                addonsHtml += `
+                  <div style="padding: 12px; margin: 8px 0; background: #f7fafc; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                      <strong>${icon} ${addon.type.toUpperCase()}</strong><br>
+                      <small style="color: #718096;">${addon.name} - ${addon.status}</small>
+                    </div>
+                    <button onclick="removeAddon('${name}', '${addon.name}')" style="padding: 6px 12px; background: #f56565; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">Remove</button>
+                  </div>
+                `;
+              });
+              addonsHtml += '</div>';
+            } else {
+              addonsHtml = '<p style="color: #a0aec0; margin-bottom: 20px;">No add-ons provisioned</p>';
+            }
+            
+            modal.innerHTML = `
+              <div style="background: white; padding: 24px; border-radius: 16px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+                <h3 style="margin: 0 0 16px;">🗄️ Database Add-ons: ${name}</h3>
+                ${addonsHtml}
+                <div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 16px;">
+                  <h4 style="margin: 0 0 12px; font-size: 14px;">Add New Database:</h4>
+                  <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+                    <button onclick="createAddon('${name}', 'postgres')" style="padding: 12px; background: linear-gradient(135deg, #336791, #2c5282); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+                      🐘 PostgreSQL
+                    </button>
+                    <button onclick="createAddon('${name}', 'mysql')" style="padding: 12px; background: linear-gradient(135deg, #00758f, #005a70); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+                      🐬 MySQL
+                    </button>
+                    <button onclick="createAddon('${name}', 'redis')" style="padding: 12px; background: linear-gradient(135deg, #dc2626, #b91c1c); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+                      🔴 Redis
+                    </button>
+                    <button onclick="createAddon('${name}', 'mongodb')" style="padding: 12px; background: linear-gradient(135deg, #13aa52, #0f8540); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+                      🍃 MongoDB
+                    </button>
+                  </div>
+                  <p style="font-size: 12px; color: #718096; margin-top: 12px;">⚠️ DATABASE_URL will be auto-configured. Restart app to apply.</p>
+                </div>
+                <button onclick="this.closest('div[style*=fixed]').remove()" style="margin-top: 16px; padding: 12px 24px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%;">Close</button>
+              </div>
+            `;
+            
+            document.body.appendChild(modal);
+            modal.onclick = (e) => { if(e.target === modal) modal.remove(); };
+          })
+          .catch(err => showNotification(`❌ Error loading add-ons: ${err.message}`, 'error'));
+      }
+      
+      // Create database add-on
+      function createAddon(appName, addonType) {
+        showNotification(`🗄️ Creating ${addonType} database...`, 'info');
+        
+        fetch(`/addons/${appName}/create`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({type: addonType})
+        })
+        .then(r => r.json())
+        .then(result => {
+          if (result.error) {
+            showNotification(`❌ ${result.error}`, 'error');
+          } else {
+            showNotification(`✅ ${addonType} created! DATABASE_URL set. Restart app.`, 'success');
+            // Close modal and refresh
+            document.querySelectorAll('div[style*="position: fixed"]').forEach(el => el.remove());
+            setTimeout(() => location.reload(), 2000);
+          }
+        })
+        .catch(err => showNotification(`❌ Error: ${err.message}`, 'error'));
+      }
+      
+      // Remove database add-on
+      function removeAddon(appName, addonName) {
+        if (!confirm(`🗑️ Remove ${addonName}?\n\nAll data will be permanently deleted!`)) {
+          return;
+        }
+        
+        showNotification(`🗄️ Removing ${addonName}...`, 'info');
+        
+        fetch(`/addons/${appName}/${addonName}`, {method: 'DELETE'})
+        .then(r => r.json())
+        .then(result => {
+          if (result.success) {
+            showNotification(`✅ Removed ${addonName}`, 'success');
+            document.querySelectorAll('div[style*="position: fixed"]').forEach(el => el.remove());
+            setTimeout(() => location.reload(), 1000);
+          } else {
+            showNotification(`❌ Failed to remove addon`, 'error');
+          }
+        })
+        .catch(err => showNotification(`❌ Error: ${err.message}`, 'error'));
+      }
+      
+      // Toggle notifications dropdown
+      function toggleNotifications(e) {
+        e.stopPropagation();
+        const dropdown = document.getElementById('notificationDropdown');
+        const settingsDropdown = document.getElementById('settingsDropdown');
+        settingsDropdown.style.opacity = '0';
+        settingsDropdown.style.visibility = 'hidden';
+        
+        if (dropdown.style.opacity === '1') {
+          dropdown.style.opacity = '0';
+          dropdown.style.visibility = 'hidden';
+        } else {
+          dropdown.style.opacity = '1';
+          dropdown.style.visibility = 'visible';
+        }
+      }
+      
+      // Toggle settings dropdown
+      function toggleSettings(e) {
+        e.stopPropagation();
+        const dropdown = document.getElementById('settingsDropdown');
+        const notifDropdown = document.getElementById('notificationDropdown');
+        notifDropdown.style.opacity = '0';
+        notifDropdown.style.visibility = 'hidden';
+        
+        if (dropdown.style.opacity === '1') {
+          dropdown.style.opacity = '0';
+          dropdown.style.visibility = 'hidden';
+        } else {
+          dropdown.style.opacity = '1';
+          dropdown.style.visibility = 'visible';
+        }
+      }
+      
+      // Filter apps
+      function filterApps(status, button) {
+        const cards = document.querySelectorAll('.app-card');
+        const tabs = document.querySelectorAll('.filter-tab');
+        
+        tabs.forEach(tab => tab.classList.remove('active'));
+        button.classList.add('active');
+        
+        cards.forEach(card => {
+          if (status === 'all' || card.dataset.status === status) {
+            card.style.display = 'block';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      }
+      
+      // Search apps
+      const searchInput = document.getElementById('appSearch');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          const search = e.target.value.toLowerCase();
+          document.querySelectorAll('.app-card').forEach(card => {
+            const text = card.textContent.toLowerCase();
+            card.style.display = text.includes(search) ? 'block' : 'none';
+          });
+        });
+      }
+      
+      // Close dropdowns
+      document.addEventListener('click', () => {
+        document.querySelectorAll('.notification-dropdown, .settings-dropdown').forEach(d => {
+          d.classList.remove('show');
+        });
+      });
+      
+      // Premium notification system
+      function showNotification(message, type = 'success') {
+        const notification = document.createElement('div');
+        const bgColor = type === 'success' ? 'linear-gradient(135deg, #10b981, #059669)' : 
+                       type === 'info' ? 'linear-gradient(135deg, #06b6d4, #0891b2)' : 
+                       'linear-gradient(135deg, #ef4444, #dc2626)';
+        
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          padding: 18px 28px;
+          background: ${bgColor};
+          color: white;
+          border-radius: 14px;
+          box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+          z-index: 10000;
+          font-weight: 600;
+          font-size: 15px;
+          animation: slideInRight 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255,255,255,0.2);
+        `;
+        notification.textContent = message;
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+          notification.style.animation = 'slideOutRight 0.4s ease';
+          setTimeout(() => notification.remove(), 400);
+        }, 4000);
+      }
+      
+      // Enhanced action handler with premium animations
+      function postAction(cmd, name){
+        if(cmd === 'remove' && !confirm(`🗑️ Remove "${name}"?\n\n⚠️ This action cannot be undone and will permanently delete:\n• Container and all data\n• Volumes and configurations\n• Database connections\n\nAre you absolutely sure?`)) {
+          return;
+        }
+        
+        const actionText = cmd === 'stop' ? '⏸️ Stopping' : cmd === 'start' ? '▶️ Starting' : '🗑️ Removing';
+        showNotification(`${actionText} ${name}...`, 'info');
+        
+        fetch('/action/'+cmd+'/'+name, {method:'POST'})
+          .then(r=>r.json())
+          .then(j=>{ 
+            if(j.ok){ 
+              const successText = cmd === 'stop' ? 'stopped' : cmd === 'start' ? 'started' : 'removed';
+              showNotification(`✅ Successfully ${successText} ${name}!`, 'success');
+              setTimeout(() => location.reload(), 1200);
+            } else { 
+              showNotification(`❌ Failed to ${cmd} ${name}`, 'error');
+            } 
+          })
+          .catch(err => {
+            showNotification(`❌ Error: ${err.message}`, 'error');
+          });
+      }
+      
+      // Detect Git URL
+      const imageInput = document.querySelector('input[name="image"]');
+      const gitOptions = document.getElementById('gitOptions');
+      
+      if (imageInput) {
+        imageInput.addEventListener('input', (e) => {
+          const value = e.target.value;
+          if (value.startsWith('http') || value.startsWith('git@')) {
+            gitOptions.style.display = 'block';
+            gitOptions.style.animation = 'fade-in-up 0.3s ease';
+          } else {
+            gitOptions.style.display = 'none';
+          }
+        });
+      }
+      
+      // Form submit with enhanced loading
+      const deployForm = document.getElementById('deployForm');
+      if (deployForm) {
+        deployForm.addEventListener('submit', function(e) {
+          const btn = this.querySelector('button[type="submit"]');
+          btn.innerHTML = '<span class="loading-spinner"></span> <span>Deploying...</span>';
+          btn.disabled = true;
+          btn.style.opacity = '0.7';
+          showNotification('🚀 Deployment started...', 'info');
+        });
+      }
+      
+      // Add smooth scroll for form focus
+      window.focusDeployForm = function() {
+        document.querySelector('input[name="name"]').focus();
+      }
+      
+      // Reset form on page load to prevent autofill persistence
+      window.addEventListener('load', function() {
+        const form = document.getElementById('deployForm');
+        if (form && !sessionStorage.getItem('formSubmitted')) {
+          form.reset();
+          gitOptions.style.display = 'none';
+        }
+        sessionStorage.removeItem('formSubmitted');
+        
+        // Update stats on page load
+        updateStats();
+      });
+      
+      // Function to update dashboard stats
+      function updateStats() {
+        const allCards = document.querySelectorAll('.app-card');
+        const runningCards = document.querySelectorAll('.app-card[data-status="running"]');
+        const dbCards = document.querySelectorAll('.app-card[data-app-name*="postgres"], .app-card[data-app-name*="mysql"], .app-card[data-app-name*="mongo"], .app-card[data-app-name*="redis"]');
+        
+        document.getElementById('active-count').textContent = allCards.length;
+        document.getElementById('running-count').textContent = runningCards.length;
+        document.getElementById('db-count').textContent = dbCards.length;
+      }
+      
+      // Mark form as submitted
+      if (deployForm) {
+        deployForm.addEventListener('submit', function() {
+          sessionStorage.setItem('formSubmitted', 'true');
+        });
+      }
+      
+      // Page load animation
+      document.addEventListener('DOMContentLoaded', () => {
+        const cards = document.querySelectorAll('.stat-card, .app-card');
+        cards.forEach((card, index) => {
+          card.style.opacity = '0';
+          card.style.transform = 'translateY(20px)';
+          setTimeout(() => {
+            card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+            card.style.opacity = '1';
+            card.style.transform = 'translateY(0)';
+          }, index * 100);
+        });
+      });
+      
+      // Notifications functions
+      function openNotifications() {
+        document.getElementById('notificationsModal').style.display = 'block';
+        loadNotifications();
+      }
+      
+      function closeNotifications() {
+        document.getElementById('notificationsModal').style.display = 'none';
+      }
+      
+      function loadNotifications() {
+        fetch('/notifications')
+          .then(r => r.json())
+          .then(notifications => {
+            const list = document.getElementById('notificationsList');
+            if (notifications.length === 0) {
+              list.innerHTML = '<div style="text-align: center; padding: 40px; color: rgba(255,255,255,0.5);">No notifications</div>';
+            } else {
+              list.innerHTML = notifications.map((n, i) => `
+                <div style="padding: 16px; border-radius: 8px; background: ${n.read ? 'rgba(255,255,255,0.03)' : 'rgba(37, 99, 235, 0.1)'}; margin-bottom: 12px; border-left: 3px solid ${n.type === 'success' ? '#10b981' : n.type === 'error' ? '#ef4444' : '#2563eb'};">
+                  <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+                    <strong style="font-size: 1rem;">${n.title}</strong>
+                    <span style="font-size: 0.75rem; color: rgba(255,255,255,0.5);">${n.timestamp}</span>
+                  </div>
+                  <p style="margin: 0; color: rgba(255,255,255,0.7); font-size: 0.9rem;">${n.message}</p>
+                  ${!n.read ? `<button onclick="markAsRead(${i})" style="margin-top: 8px; background: transparent; color: #2563eb; border: 1px solid #2563eb; padding: 4px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem;">Mark as read</button>` : ''}
+                </div>
+              `).join('');
+            }
+          })
+          .catch(err => {
+            document.getElementById('notificationsList').innerHTML = '<div style="text-align: center; padding: 40px; color: #ef4444;">Error loading notifications</div>';
+          });
+      }
+      
+      function markAsRead(id) {
+        fetch(`/notifications/mark-read/${id}`, { method: 'POST' })
+          .then(() => {
+            loadNotifications();
+            location.reload();
+          });
+      }
+      
+      function clearAllNotifications() {
+        if (confirm('Clear all notifications?')) {
+          fetch('/notifications/clear', { method: 'POST' })
+            .then(() => {
+              loadNotifications();
+              location.reload();
+            });
+        }
+      }
+      
+      // Settings functions
+      let currentSettings = {};
+      
+      function openSettings() {
+        document.getElementById('settingsModal').style.display = 'block';
+        loadSettings();
+      }
+      
+      function closeSettings() {
+        document.getElementById('settingsModal').style.display = 'none';
+      }
+      
+      function loadSettings() {
+        fetch('/settings')
+          .then(r => r.json())
+          .then(settings => {
+            currentSettings = settings;
+            const content = document.getElementById('settingsContent');
+            content.innerHTML = `
+              <div style="margin-bottom: 24px;">
+                <label style="display: flex; align-items: center; justify-content: space-between; padding: 16px; background: rgba(255,255,255,0.05); border-radius: 8px; cursor: pointer;">
+                  <div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Auto Deploy</div>
+                    <div style="font-size: 0.85rem; color: rgba(255,255,255,0.6);">Automatically deploy on git push</div>
+                  </div>
+                  <input type="checkbox" id="auto_deploy" ${settings.auto_deploy ? 'checked' : ''} style="width: 20px; height: 20px; cursor: pointer;">
+                </label>
+              </div>
+              
+              <div style="margin-bottom: 24px;">
+                <label style="display: flex; align-items: center; justify-content: space-between; padding: 16px; background: rgba(255,255,255,0.05); border-radius: 8px; cursor: pointer;">
+                  <div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Email Alerts</div>
+                    <div style="font-size: 0.85rem; color: rgba(255,255,255,0.6);">Receive email notifications for deployments</div>
+                  </div>
+                  <input type="checkbox" id="email_alerts" ${settings.email_alerts ? 'checked' : ''} style="width: 20px; height: 20px; cursor: pointer;">
+                </label>
+              </div>
+              
+              <div style="margin-bottom: 24px;">
+                <label style="display: flex; align-items: center; justify-content: space-between; padding: 16px; background: rgba(255,255,255,0.05); border-radius: 8px; cursor: pointer;">
+                  <div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Slack Notifications</div>
+                    <div style="font-size: 0.85rem; color: rgba(255,255,255,0.6);">Send alerts to Slack channel</div>
+                  </div>
+                  <input type="checkbox" id="slack_notifications" ${settings.slack_notifications ? 'checked' : ''} style="width: 20px; height: 20px; cursor: pointer;">
+                </label>
+              </div>
+              
+              <div style="margin-bottom: 24px;">
+                <label style="display: block; padding: 16px; background: rgba(255,255,255,0.05); border-radius: 8px;">
+                  <div style="font-weight: 600; margin-bottom: 8px;">Log Retention Days</div>
+                  <div style="font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-bottom: 12px;">Number of days to keep application logs</div>
+                  <input type="number" id="log_retention_days" value="${settings.log_retention_days}" min="1" max="90" style="width: 100%; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: white; font-size: 1rem;">
+                </label>
+              </div>
+              
+              <div style="margin-bottom: 24px;">
+                <label style="display: block; padding: 16px; background: rgba(255,255,255,0.05); border-radius: 8px;">
+                  <div style="font-weight: 600; margin-bottom: 8px;">Maximum Applications</div>
+                  <div style="font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-bottom: 12px;">Maximum number of apps allowed</div>
+                  <input type="number" id="max_apps" value="${settings.max_apps}" min="1" max="100" style="width: 100%; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: white; font-size: 1rem;">
+                </label>
+              </div>
+            `;
+          })
+          .catch(err => {
+            document.getElementById('settingsContent').innerHTML = '<div style="text-align: center; padding: 40px; color: #ef4444;">Error loading settings</div>';
+          });
+      }
+      
+      function saveSettings() {
+        const updatedSettings = {
+          auto_deploy: document.getElementById('auto_deploy').checked,
+          email_alerts: document.getElementById('email_alerts').checked,
+          slack_notifications: document.getElementById('slack_notifications').checked,
+          log_retention_days: parseInt(document.getElementById('log_retention_days').value),
+          max_apps: parseInt(document.getElementById('max_apps').value)
+        };
+        
+        fetch('/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedSettings)
+        })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success) {
+            showNotification('✅ Settings saved successfully!', 'success');
+            closeSettings();
+          } else {
+            showNotification('❌ Failed to save settings', 'error');
+          }
+        })
+        .catch(err => {
+          showNotification('❌ Error saving settings', 'error');
+        });
+      }
+      
+      // Close modals on outside click
+      document.getElementById('notificationsModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeNotifications();
+      });
+      
+      document.getElementById('settingsModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeSettings();
+      });
+    </script>
+    
+    <!-- Enhanced Dashboard JavaScript -->
+    <script src="/static/app.js?v=3.0"></script>
+  </body>
+</html>
